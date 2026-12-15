@@ -4,86 +4,149 @@ import pandas as pd
 import joblib
 import os
 
-# Konfigurasi halaman
+# ==========================================
+# KONFIGURASI HALAMAN
+# ==========================================
+
 st.set_page_config(
     page_title="Prediksi Persetujuan Pinjaman",
-    page_icon="🏦",
+    page_icon="💰",
     layout="centered"
 )
 
-# Memuat model
-MODEL_PATH = "models/best_loan_model.joblib"
+# ==========================================
+# LOKASI FILE MODEL
+# ==========================================
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+MODEL_PATH = os.path.join(
+    BASE_DIR, "best_loan_model.joblib"
+)
+
+FEATURE_PATH = os.path.join(
+    BASE_DIR, "feature_columns.joblib"
+)
+
+# ==========================================
+# MEMUAT MODEL
+# ==========================================
 
 @st.cache_resource
 def load_model():
     return joblib.load(MODEL_PATH)
 
-model = load_model()
+@st.cache_resource
+def load_features():
+    return joblib.load(FEATURE_PATH)
 
-# Judul aplikasi
-st.title("🏦 Prediksi Persetujuan Pinjaman")
+
+# Periksa keberadaan file
+if not os.path.exists(MODEL_PATH):
+    st.error("File best_loan_model.joblib tidak ditemukan!")
+    st.stop()
+
+if not os.path.exists(FEATURE_PATH):
+    st.error("File feature_columns.joblib tidak ditemukan!")
+    st.stop()
+
+model = load_model()
+feature_columns = load_features()
+
+# ==========================================
+# TAMPILAN APLIKASI
+# ==========================================
+
+st.title("💰 Prediksi Persetujuan Pinjaman")
 st.write(
-    "Aplikasi klasifikasi untuk memprediksi "
-    "persetujuan pinjaman menggunakan Machine Learning."
+    "Aplikasi ini digunakan untuk memprediksi "
+    "persetujuan pinjaman menggunakan algoritma "
+    "Machine Learning."
 )
 
 st.divider()
 
-# Form input
 st.subheader("Masukkan Data Pemohon")
 
-col1, col2 = st.columns(2)
+# ==========================================
+# FORM INPUT
+# ==========================================
 
-with col1:
-    gender = st.selectbox("Jenis Kelamin", ["Male", "Female"])
-    married = st.selectbox("Status Pernikahan", ["Yes", "No"])
-    dependents = st.selectbox(
-        "Jumlah Tanggungan",
-        ["0", "1", "2", "3+"]
-    )
-    education = st.selectbox(
-        "Pendidikan",
-        ["Graduate", "Not Graduate"]
-    )
-    self_employed = st.selectbox(
-        "Pekerjaan Mandiri",
-        ["No", "Yes"]
+with st.form("form_prediksi"):
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        gender = st.selectbox(
+            "Jenis Kelamin",
+            ["Male", "Female"]
+        )
+
+        married = st.selectbox(
+            "Status Pernikahan",
+            ["Yes", "No"]
+        )
+
+        dependents = st.selectbox(
+            "Jumlah Tanggungan",
+            ["0", "1", "2", "3+"]
+        )
+
+        education = st.selectbox(
+            "Pendidikan",
+            ["Graduate", "Not Graduate"]
+        )
+
+        self_employed = st.selectbox(
+            "Status Pekerjaan",
+            ["Yes", "No"]
+        )
+
+        applicant_income = st.number_input(
+            "Pendapatan Pemohon",
+            min_value=0,
+            value=5000
+        )
+
+    with col2:
+        coapplicant_income = st.number_input(
+            "Pendapatan Pasangan/Pemohon Kedua",
+            min_value=0,
+            value=0
+        )
+
+        loan_amount = st.number_input(
+            "Jumlah Pinjaman",
+            min_value=0,
+            value=100
+        )
+
+        loan_term = st.selectbox(
+            "Jangka Waktu Pinjaman (bulan)",
+            [360, 300, 240, 180, 120, 60, 36, 12]
+        )
+
+        credit_history = st.selectbox(
+            "Riwayat Kredit",
+            [1.0, 0.0],
+            format_func=lambda x: "Baik (1)" if x == 1.0 else "Buruk (0)"
+        )
+
+        property_area = st.selectbox(
+            "Wilayah Properti",
+            ["Urban", "Semiurban", "Rural"]
+        )
+
+    submit = st.form_submit_button(
+        "Prediksi Persetujuan Pinjaman",
+        use_container_width=True
     )
 
-with col2:
-    applicant_income = st.number_input(
-        "Pendapatan Pemohon",
-        min_value=0,
-        value=5000
-    )
-    coapplicant_income = st.number_input(
-        "Pendapatan Pasangan",
-        min_value=0,
-        value=0
-    )
-    loan_amount = st.number_input(
-        "Jumlah Pinjaman",
-        min_value=1,
-        value=150
-    )
-    loan_term = st.selectbox(
-        "Jangka Waktu Pinjaman",
-        [360, 180, 120, 84, 60, 36, 12]
-    )
-    credit_history = st.selectbox(
-        "Riwayat Kredit",
-        [1.0, 0.0]
-    )
+# ==========================================
+# PROSES PREDIKSI
+# ==========================================
 
-property_area = st.selectbox(
-    "Wilayah Properti",
-    ["Urban", "Semiurban", "Rural"]
-)
-
-st.divider()
-
-# Tombol prediksi
-if st.button("Prediksi Persetujuan Pinjaman", use_container_width=True):
+if submit:
 
     input_data = pd.DataFrame([{
         "Gender": gender,
@@ -99,17 +162,28 @@ if st.button("Prediksi Persetujuan Pinjaman", use_container_width=True):
         "Property_Area": property_area
     }])
 
-    # Prediksi model
-    prediction = model.predict(input_data)[0]
+    try:
+        # Menyesuaikan urutan fitur dengan model
+        input_data = input_data[feature_columns]
 
-    st.subheader("Hasil Prediksi")
+        prediction = model.predict(input_data)[0]
 
-    if prediction == "Y":
-        st.success("Pinjaman Diprediksi Disetujui")
-    else:
-        st.error("Pinjaman Diprediksi Tidak Disetujui")
+        st.divider()
+        st.subheader("Hasil Prediksi")
 
-    st.caption(
-        "Hasil ini merupakan prediksi model machine learning, "
-        "bukan keputusan resmi pemberi pinjaman."
-    )
+        if prediction == "Y":
+            st.success(
+                "Pinjaman DIPREDIKSI DISETUJUI."
+            )
+        else:
+            st.error(
+                "Pinjaman DIPREDIKSI TIDAK DISETUJUI."
+            )
+
+        st.caption(
+            "Hasil ini merupakan prediksi model "
+            "Machine Learning, bukan keputusan resmi pemberi pinjaman."
+        )
+
+    except Exception as e:
+        st.error(f"Terjadi kesalahan saat prediksi: {e}")
